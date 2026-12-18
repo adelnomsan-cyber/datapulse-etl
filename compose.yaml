@@ -1,0 +1,64 @@
+# Local demo stack: PostgreSQL 16 + DataPulse CLI + read-only dashboard.
+#
+#   cp .env.example .env          # edit the passwords
+#   docker compose up -d db
+#   docker compose run --rm migrate
+#   docker compose run --rm cli generate --seed 42
+#   docker compose run --rm cli import fixtures/sample_sales.csv
+#   docker compose up -d dashboard   # http://localhost:8501
+services:
+  db:
+    image: postgres:16.4
+    environment:
+      POSTGRES_DB: datapulse
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d datapulse"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  migrate:
+    build: .
+    command: sh -c "datapulse db upgrade && datapulse db roles"
+    environment:
+      DATAPULSE_ADMIN_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/datapulse
+      DATAPULSE_IMPORTER_PASSWORD: ${DATAPULSE_IMPORTER_PASSWORD:?set DATAPULSE_IMPORTER_PASSWORD}
+      DATAPULSE_DASHBOARD_PASSWORD: ${DATAPULSE_DASHBOARD_PASSWORD:?set DATAPULSE_DASHBOARD_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  cli:
+    build: .
+    entrypoint: ["datapulse"]
+    working_dir: /app
+    volumes:
+      - ./fixtures:/app/fixtures
+    environment:
+      DATAPULSE_IMPORTER_URL: postgresql://datapulse_importer:${DATAPULSE_IMPORTER_PASSWORD:?set DATAPULSE_IMPORTER_PASSWORD}@db:5432/datapulse
+      DATAPULSE_REPORT_URL: postgresql://datapulse_dashboard:${DATAPULSE_DASHBOARD_PASSWORD:?set DATAPULSE_DASHBOARD_PASSWORD}@db:5432/datapulse
+    depends_on:
+      db:
+        condition: service_healthy
+
+  dashboard:
+    build: .
+    command: ["streamlit", "run", "dashboard/app.py", "--server.port=8501", "--server.address=0.0.0.0"]
+    ports:
+      - "8501:8501"
+    environment:
+      DATAPULSE_IMPORTER_URL: postgresql://datapulse_importer:${DATAPULSE_IMPORTER_PASSWORD:?set DATAPULSE_IMPORTER_PASSWORD}@db:5432/datapulse
+      DATAPULSE_REPORT_URL: postgresql://datapulse_dashboard:${DATAPULSE_DASHBOARD_PASSWORD:?set DATAPULSE_DASHBOARD_PASSWORD}@db:5432/datapulse
+      DATAPULSE_REPORT_TIMEZONE: ${DATAPULSE_REPORT_TIMEZONE:-UTC}
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

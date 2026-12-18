@@ -1,0 +1,89 @@
+{
+  "aggregation": {
+    "formula": "line_net = quantity * unit_price - discount; revenue = sum(line_net)",
+    "timezone": "UTC",
+    "transaction_count": "distinct transaction_id"
+  },
+  "expected": {
+    "accepted": 400,
+    "by_category": {
+      "Apparel": "100415.50",
+      "Electronics": "157869.11",
+      "Grocery": "158484.23",
+      "Household": "155755.18",
+      "Sports": "57877.44"
+    },
+    "by_store": {
+      "S001": "148126.55",
+      "S002": "98874.19",
+      "S003": "127304.46",
+      "S004": "149707.54",
+      "S005": "106388.72"
+    },
+    "by_utc_date": {
+      "2026-01-05": "76045.25",
+      "2026-01-06": "61476.81",
+      "2026-01-07": "116399.72",
+      "2026-01-08": "73514.46",
+      "2026-01-09": "72414.44",
+      "2026-01-10": "110877.81",
+      "2026-01-11": "119672.97"
+    },
+    "duplicate": 6,
+    "line_count": 400,
+    "net_revenue": "630401.46",
+    "rejected": 8,
+    "rejected_codes": {
+      "E_DISCOUNT_EXCEEDS_GROSS": 1,
+      "E_ID_EMPTY": 1,
+      "E_MONEY_FORMAT": 1,
+      "E_MONEY_NEGATIVE": 1,
+      "E_QUANTITY_INVALID": 1,
+      "E_TIMESTAMP_FORMAT": 1,
+      "E_TIMESTAMP_NO_TZ": 1,
+      "E_UNKNOWN_STORE": 1
+    },
+    "top_products": [
+      {
+        "name": "USB-C Charger 65W",
+        "net_revenue": "44000.70",
+        "product_id": "P002",
+        "quantity": 65
+      },
+      {
+        "name": "Cotton Towel Set",
+        "net_revenue": "41274.97",
+        "product_id": "P011",
+        "quantity": 60
+      },
+      {
+        "name": "Rain Jacket",
+        "net_revenue": "40530.14",
+        "product_id": "P018",
+        "quantity": 61
+      },
+      {
+        "name": "Dish Rack",
+        "net_revenue": "38852.95",
+        "product_id": "P015",
+        "quantity": 69
+      },
+      {
+        "name": "Olive Oil 1L",
+        "net_revenue": "37257.68",
+        "product_id": "P007",
+        "quantity": 55
+      }
+    ],
+    "transaction_count": 229
+  },
+  "file": "sample_sales.csv",
+  "file_sha256": "eeddc804432f5bcca3f43d6b859b8942ba8b272fcec96e89001da3ea96c40b68",
+  "rows": {
+    "duplicate": 6,
+    "invalid": 8,
+    "total": 414,
+    "valid": 400
+  },
+  "seed": 42
+}
