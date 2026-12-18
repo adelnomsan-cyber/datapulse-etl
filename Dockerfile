@@ -1,5 +1,5 @@
 # DataPulse runtime image. Pinned base image and pinned Python dependencies.
-FROM python:3.12.16-slim AS runtime
+FROM python:3.15.3-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
