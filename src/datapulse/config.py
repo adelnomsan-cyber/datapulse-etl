@@ -53,14 +53,17 @@ class Settings:
         return replace(self, chunk_size=chunk_size)
 
 
-def load_settings(*, require_report: bool = False) -> Settings:
+def load_settings(*, require_report: bool = False, require_database: bool = True) -> Settings:
     """Read settings from the environment.
 
     ``require_report`` is used by the dashboard and by ``datapulse report``,
     which must never fall back to the read/write importer role.
+    ``require_database=False`` is used by ``datapulse check``, which is a dry
+    run: it needs the limits but no connection, so it works before a database
+    exists.
     """
     importer_url = os.environ.get("DATAPULSE_IMPORTER_URL", "").strip() or None
-    if importer_url is None and not require_report:
+    if importer_url is None and not require_report and require_database:
         raise ConfigError("DATAPULSE_IMPORTER_URL is not set (see .env.example)")
     report_url = os.environ.get("DATAPULSE_REPORT_URL", "").strip() or None
     if require_report and report_url is None:

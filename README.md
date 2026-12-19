@@ -28,11 +28,15 @@ cannot inflate revenue.
 
 **Public link (opens on a phone): <https://adelnomsan-cyber.github.io/datapulse-etl/>**
 
-That page is a static snapshot of a real run: the daily numbers, the top
-products, the acceptance results and the screenshots, generated from the JSON
-export of the pipeline itself. DataPulse is a Streamlit + PostgreSQL
-application, so the interactive dashboard is **local only**: it needs a
-database, and a hosted instance is not part of this repository. Start it with
+The page opens with a working **Try it** box: drop a sales CSV (or use the
+sample) and it tells you what an import would accept, skip as a duplicate and
+quarantine, with line numbers and reasons. That box runs `datapulse check` - the
+repository's own validator - in the browser through Pyodide, so your file is
+never uploaded. The rest of the page is a static snapshot of a real run: the
+daily numbers, the top products, the acceptance results and the screenshots,
+generated from the JSON export of the pipeline itself. The Streamlit dashboard
+is **local only**: it needs PostgreSQL, and a hosted instance is not part of
+this repository. Start it with
 `./scripts/demo_local.sh` (one command, no Docker) or `docker compose up`.
 
 ![DataPulse dashboard](screenshots/dashboard.png)
@@ -47,6 +51,7 @@ More detail in [`docs/demo.md`](docs/demo.md) and
 | DP-01 deterministic fixtures | `datapulse generate --seed 42` writes a CSV plus a manifest with the expected counts and totals; the same seed produces byte-identical files |
 | DP-02 import and validation | header contract, id formats and length, quantity, `Decimal` money with at most two decimals, ISO-8601 timestamps with timezone converted to UTC, reference-list checks, run statistics |
 | DP-03 storage and quarantine | normalized tables, rejected rows with row number and error code, duplicate detection, re-import without duplicates |
+| DP-02b dry run | `datapulse check FILE` validates a file with no database at all and reports what an import would accept, skip and quarantine, with line numbers and reasons |
 | DP-04 reporting | daily net sales, transaction count, top products, category trends, data-quality report, date and store filters, CSV/JSON export |
 | DP-05 dashboard | last successful import, quality indicators, charts, an explicit no-data state, formula definitions and timezone |
 
@@ -122,11 +127,17 @@ pip install --no-deps -e .
 Then:
 
 ```bash
+datapulse check fixtures/sample_sales.csv     # dry run: no database needed
 datapulse generate --seed 42 --lines 400 --invalid 8 --duplicates 6 \
   --out fixtures/generated/sample_sales.csv
 datapulse import fixtures/generated/sample_sales.csv
 datapulse report --from 2026-01-05 --to 2026-01-11
 ```
+
+`datapulse check` reads the file with the importer's own framing rules, header
+contract and row validation, and predicts the counts, the revenue and the daily
+totals before anything touches the database. It exits `0` when the file could be
+imported and `1` when the file itself would be refused.
 
 Sample data is synthetic and generated from the seed; the repository contains no
 customer data.
@@ -135,7 +146,7 @@ customer data.
 
 ```bash
 ruff check .
-pytest -v                 # 61 tests, including the 100k-row benchmark
+pytest -v                 # 71 tests, including the 100k-row benchmark
 pytest -m "not benchmark" # skip the 100k run for a fast loop
 alembic upgrade head      # migration smoke test
 ```
@@ -143,7 +154,7 @@ alembic upgrade head      # migration smoke test
 CI runs on every push and pull request: Ruff, migration up/down/up, then the
 full suite on a PostgreSQL 16 service container (`.github/workflows/ci.yml`).
 Results from the last local run are recorded in
-[`docs/test-report.md`](docs/test-report.md): 61 passed in 25.6 s, with the
+[`docs/test-report.md`](docs/test-report.md): 71 passed in 44.8 s, with the
 acceptance matrix DP-A1 to DP-A6 mapped to individual tests.
 
 ## 8. Security and privacy

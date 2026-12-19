@@ -23,6 +23,12 @@ Transaktionsanzahl und Datenqualität. Das Dashboard ist schreibgeschützt: Es
 verbindet sich mit einer Datenbankrolle, die nur Ansichten lesen und
 Auswertungsfunktionen aufrufen darf.
 
+**Trockenlauf ohne Datenbank:** `datapulse check DATEI` prüft eine CSV-Datei
+mit denselben Regeln wie der Import und sagt vorher, wie viele Zeilen
+angenommen, als Duplikat übersprungen und mit welchem Grund aussortiert würden –
+ohne Datenbankverbindung. Dieselbe Prüfung läuft auf der Projektseite direkt im
+Browser (Pyodide), sodass eine Datei ohne Installation getestet werden kann.
+
 **Stack:** Python 3.12, pandas 3.1, SQLAlchemy 2.1 mit psycopg 3, PostgreSQL 16,
 Alembic 1.20, Typer 0.29, Streamlit 1.68, pytest 9.2, Ruff 0.17. Eine
 `compose.yaml` für PostgreSQL und Dashboard ist enthalten; sie wurde in der

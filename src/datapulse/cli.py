@@ -25,6 +25,7 @@ from datapulse.config import ConfigError, load_settings
 from datapulse.db import importer_engine, mask_url, report_engine
 from datapulse.generate import FixtureSpec, generate_fixture
 from datapulse.ingest import ImportFailure, import_file
+from datapulse.preview import preview_csv
 from datapulse.roles import DEFAULT_DASHBOARD_ROLE, DEFAULT_IMPORTER_ROLE, apply_roles
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -257,9 +258,71 @@ def db_roles(
         _fail(f"role setup failed: {exc}")
         return
     typer.echo(
-        f"roles ready: {roles['importer_role']} (read/write), "
-        f"{roles['dashboard_role']} (read-only)"
+        f"roles ready: {roles['importer_role']} (read/write), {roles['dashboard_role']} (read-only)"
     )
+
+
+@app.command("check")
+def check_cmd(
+    file: Annotated[Path, typer.Argument(help="CSV file to check.")],
+    limit: Annotated[
+        int, typer.Option("--limit", min=0, help="How many rejected rows to list.")
+    ] = 8,
+    as_json: Annotated[bool, typer.Option("--json", help="Emit the result as JSON.")] = False,
+) -> None:
+    """Dry run: report what importing FILE would do, without a database.
+
+    Exit code 0 means the file can be imported (bad rows are reported, not
+    fatal); exit code 1 means the file itself would be refused.
+    """
+    if not file.is_file():
+        _fail(f"no such file: {file}")
+        return
+    settings = load_settings(require_database=False)
+    result = preview_csv(
+        file.read_text(encoding="utf-8", errors="replace"),
+        max_column_length=settings.max_column_length,
+        max_rows=settings.max_rows,
+        max_parse_errors=settings.max_parse_errors,
+    )
+    if as_json:
+        typer.echo(json.dumps(result.as_dict(), indent=2, sort_keys=True))
+        if not result.importable:
+            raise typer.Exit(1)
+        return
+
+    typer.echo(str(file))
+    if not result.importable:
+        _fail(f"this file would be refused: {result.fatal}")
+        return
+    typer.echo(f"  rows       {result.source_rows}")
+    typer.echo(f"  accepted   {result.accepted}")
+    typer.echo(f"  duplicate  {result.duplicate}  (same payload, skipped)")
+    typer.echo(f"  conflict   {result.conflict}  (different payload, quarantined)")
+    typer.echo(f"  rejected   {result.rejected}  (invalid row, quarantined)")
+    typer.echo(
+        f"  revenue    {result.net_revenue:,.2f} EUR over {result.transaction_count} transactions"
+    )
+    if result.rejection_counts:
+        typer.echo("")
+        typer.echo("Rejection reasons")
+        _print_table(result.rejection_counts, ["code", "occurrences"])
+    if limit and result.rejections:
+        typer.echo("")
+        typer.echo("Rejected rows")
+        _print_table(
+            [
+                {"line": row.row_number, "code": row.code, "field": row.field or ""}
+                for row in result.rejections[:limit]
+            ],
+            ["line", "code", "field"],
+        )
+    if result.daily:
+        typer.echo("")
+        typer.echo("Daily totals (UTC)")
+        _print_table(result.daily, ["sales_date", "net_revenue", "transaction_count", "line_count"])
+    typer.echo("")
+    typer.echo("importable: yes" if result.clean else "importable: yes, with quarantined rows")
 
 
 @app.command("benchmark")

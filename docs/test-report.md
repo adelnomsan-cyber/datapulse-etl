@@ -27,7 +27,7 @@ $ ruff check .
 All checks passed!
 
 $ pytest -v
-61 passed, 1 warning in 25.60s
+71 passed, 1 warning in 44.80s
 ```
 
 | Test module | Tests | What it covers |
@@ -39,6 +39,7 @@ $ pytest -v
 | `tests/test_cli.py` | 4 | End-to-end CLI path, failure exit code, missing configuration, connectivity check |
 | `tests/test_migrations.py` | 1 | Upgrade to head, objects present, downgrade to base |
 | `tests/test_benchmark.py` | 1 | DP-A6: 100,000 rows with recorded time, memory and accuracy |
+| `tests/test_preview.py` | 10 | `datapulse check` dry run: agrees with the fixture manifest on counts, revenue and per-day totals, line numbers and reasons, duplicates versus conflicts, header and framing refusals, caps, no database needed |
 
 ## Acceptance matrix
 
@@ -53,6 +54,12 @@ $ pytest -v
 
 Additional failure-path tests: row cap, parse-error cap, oversized file,
 intra-file conflict, reversed report range.
+
+The dry run is tested against the same manifest the importer is tested against:
+`test_preview_matches_the_fixture_manifest` asserts that `preview_csv` predicts
+the accepted, duplicate and rejected counts, the net revenue and every per-day
+total of the generated fixture exactly, so `datapulse check` cannot drift away
+from `datapulse import`.
 
 ## Command-line evidence (demo database, 400-line fixture)
 

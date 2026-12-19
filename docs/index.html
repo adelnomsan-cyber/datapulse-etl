@@ -37,6 +37,25 @@ pre { padding:12px; overflow-x:auto; }
 pre code { border:0; padding:0; background:none; }
 a { color: var(--accent); }
 footer { margin-top:40px; color:var(--muted); font-size:.85rem; border-top:1px solid var(--line); padding-top:14px; }
+.try { border:1px solid var(--line); border-radius:12px; padding:18px; background:var(--card); margin:20px 0 26px; }
+.try h2 { margin:0 0 8px; font-size:1.25rem; }
+.try p { margin:0 0 12px; }
+.drop { border:2px dashed var(--line); border-radius:10px; padding:16px; text-align:center; background:var(--bg); }
+.drop.hot { border-color: var(--accent); }
+.buttons { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin:12px 0 0; }
+.btn { font:inherit; font-size:.95rem; padding:10px 18px; border-radius:8px; border:1px solid var(--accent);
+       background:var(--accent); color:#fff; cursor:pointer; }
+.btn.secondary { background:transparent; color:var(--accent); }
+.btn:disabled { opacity:.55; cursor:default; }
+.status { color:var(--muted); font-size:.9rem; margin:12px 0 0; }
+.hint { color:var(--muted); font-size:.85rem; }
+.bad { border:1px solid var(--line); border-left:3px solid #c53030; border-radius:8px;
+       padding:12px 14px; margin:14px 0 0; background:var(--bg); }
+.good { border:1px solid var(--line); border-left:3px solid #2f855a; border-radius:8px;
+        padding:12px 14px; margin:14px 0 0; background:var(--bg); }
+.tablewrap { overflow-x:auto; }
+.result h3 { font-size:1rem; margin:22px 0 6px; }
+.result td.date { white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -46,19 +65,38 @@ footer { margin-top:40px; color:var(--muted); font-size:.85rem; border-top:1px s
   SQL and a read-only dashboard. Built as a portfolio project for the German
   <em>Fachinformatiker/in</em> application (Daten- und Prozessanalyse).</p>
 
-  <p class="note"><strong>This page is a static snapshot of a real run.</strong>
-  DataPulse itself is a server application (Streamlit + PostgreSQL) and needs a
-  database, so the interactive app is not hosted here. Everything below was
-  produced by the code in the repository: the same seed, the same import, the
-  same SQL. To open the live dashboard on your own machine:
-  <code>./scripts/demo_local.sh</code> (no Docker needed) or
-  <code>docker compose up</code>.</p>
+  <section class="try" id="try">
+    <h2>Try it: check a sales CSV</h2>
+    <p>Drop a file below, or check the sample. DataPulse reads it the way the
+    importer does and tells you what it would accept, skip as a duplicate and
+    quarantine with a reason. The validator runs in your browser; your file is
+    not uploaded anywhere.</p>
+    <div class="drop" id="drop">
+      <p><strong>Drop a CSV here</strong></p>
+      <div class="buttons">
+        <button class="btn" id="pick" type="button">Choose a file</button>
+        <button class="btn secondary" id="sample" type="button">Check the sample file</button>
+      </div>
+      <p class="status" id="status">The Python runtime loads once, about 10 MB.</p>
+      <input type="file" id="file" accept=".csv,text/csv" hidden>
+    </div>
+    <div id="out" class="result" hidden></div>
+    <p class="hint">Sample: <a href="demo/sample_sales.csv" download>sample_sales.csv</a>
+    (127 rows: 120 valid, 3 duplicates, 4 broken on purpose). This is the same
+    code as <code>datapulse check FILE</code> in the repository.</p>
+  </section>
+
+  <p class="note"><strong>Below is a snapshot of a real run.</strong> The
+  pipeline and its dashboard need PostgreSQL, so the full application runs
+  locally (<code>./scripts/demo_local.sh</code>, no Docker needed, or
+  <code>docker compose up</code>). Every number below was produced by the code
+  in the repository: the same seed, the same import, the same SQL.</p>
 
   <div class="grid">
     <div class="metric"><div class="k">Net revenue</div><div class="v">630,401.46 EUR</div></div>
     <div class="metric"><div class="k">Transactions</div><div class="v">373</div></div>
     <div class="metric"><div class="k">Sales lines</div><div class="v">400</div></div>
-    <div class="metric"><div class="k">Rejected rows</div><div class="v">16</div></div>
+    <div class="metric"><div class="k">Rejected rows</div><div class="v">8</div></div>
   </div>
 
   <h2>What it does</h2>
@@ -124,8 +162,8 @@ footer { margin-top:40px; color:var(--muted); font-size:.85rem; border-top:1px s
 <tr><td>DP-A6</td><td>100k rows with recorded time, memory and exact accuracy</td><td>pass</td></tr>
     </tbody>
   </table>
-  <p class="lead">61 automated tests pass on PostgreSQL 16 with Python 3.12
-  (25.6 s). Full report: <code>docs/test-report.md</code> in the repository.</p>
+  <p class="lead">71 automated tests pass on PostgreSQL 16 with Python 3.12
+  (44.8 s). Full report: <code>docs/test-report.md</code> in the repository.</p>
 
   <h2>Measured performance</h2>
   <table>
@@ -157,8 +195,331 @@ pip install -r requirements-dev.txt &amp;&amp; pip install --no-deps -e .
   <footer>
     Repository: <a href="https://github.com/adelnomsan-cyber/datapulse-etl">github.com/adelnomsan-cyber/datapulse-etl</a> ·
     MIT licence · Built by Adel Mohamed Eid with AI assistance (Instinct) ·
-    Generated 2026-12-18 from a real report export.
+    Generated 2026-12-19 from a real report export.
   </footer>
 </main>
+<script>
+/* "Try it" box on the DataPulse project page.
+ *
+ * Runs the repository's own dry run (src/datapulse/preview.py) in the browser
+ * through Pyodide, so the page and the CLI share one implementation. Nothing
+ * is uploaded: the CSV is read with FileReader and processed in this tab.
+ */
+(function () {
+  "use strict";
+
+  var PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/";
+  var MODULES = ["__init__.py", "validate.py", "reference.py", "preview.py"];
+  var MAX_ROWS = 20000;
+  var MAX_BYTES = 5 * 1024 * 1024;
+  var SHOW_REJECTIONS = 8;
+
+  var runtime = null;
+  var busy = false;
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function esc(value) {
+    return String(value).replace(/[&<>"']/g, function (character) {
+      return {
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      }[character];
+    });
+  }
+
+  function count(value) {
+    return Number(value).toLocaleString("en-US");
+  }
+
+  function money(value) {
+    return Number(value).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+  }
+
+  function setStatus(text) {
+    $("status").textContent = text;
+  }
+
+  function setBusy(state) {
+    busy = state;
+    $("pick").disabled = state;
+    $("sample").disabled = state;
+  }
+
+  function boot() {
+    if (runtime) {
+      return Promise.resolve(runtime);
+    }
+    setStatus("Loading Python in your browser (about 10 MB). This happens once.");
+    var start = Promise.resolve();
+    if (!window.loadPyodide) {
+      start = new Promise(function (resolve, reject) {
+        var script = document.createElement("script");
+        script.src = PYODIDE_URL + "pyodide.js";
+        script.onload = resolve;
+        script.onerror = function () {
+          reject(new Error("The Python runtime could not be downloaded."));
+        };
+        document.head.appendChild(script);
+      });
+    }
+    return start
+      .then(function () {
+        return loadPyodide({ indexURL: PYODIDE_URL });
+      })
+      .then(function (py) {
+        py.FS.mkdirTree("/demo/datapulse");
+        return MODULES.reduce(function (chain, name) {
+          return chain.then(function () {
+            return fetch("demo/datapulse/" + name).then(function (response) {
+              if (!response.ok) {
+                throw new Error("Could not load demo/datapulse/" + name);
+              }
+              return response.text().then(function (source) {
+                py.FS.writeFile("/demo/datapulse/" + name, source);
+              });
+            });
+          });
+        }, Promise.resolve()).then(function () {
+          py.runPython(
+            "import sys\nsys.path.insert(0, '/demo')\nimport datapulse.preview"
+          );
+          runtime = py;
+          return py;
+        });
+      });
+  }
+
+  function runner() {
+    return [
+      "import json",
+      "from datapulse.preview import preview_csv",
+      "json.dumps(preview_csv(csv_text, max_rows=" + MAX_ROWS + ").as_dict(), default=str)"
+    ].join("\n");
+  }
+
+  function reveal() {
+    var out = $("out");
+    if (out && out.scrollIntoView) {
+      out.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+
+  function fail(message) {
+    $("out").hidden = false;
+    $("out").innerHTML =
+      '<div class="bad"><strong>That did not work.</strong> ' + esc(message) + "</div>";
+    setStatus("Nothing was uploaded.");
+    reveal();
+  }
+
+  function check(name, text) {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    $("out").hidden = false;
+    $("out").innerHTML = '<p class="status">Checking ' + esc(name) + " ...</p>";
+    boot()
+      .then(function (py) {
+        py.globals.set("csv_text", text);
+        var raw = py.runPython(runner());
+        render(name, JSON.parse(raw));
+        setStatus("Done. Nothing was uploaded.");
+        reveal();
+      })
+      .catch(function (error) {
+        fail(error && error.message ? error.message : String(error));
+      })
+      .then(function () {
+        setBusy(false);
+      });
+  }
+
+  function metric(label, value) {
+    return (
+      '<div class="metric"><div class="k">' +
+      esc(label) +
+      '</div><div class="v">' +
+      value +
+      "</div></div>"
+    );
+  }
+
+  function render(name, result) {
+    var out = $("out");
+    if (!result.importable) {
+      out.innerHTML =
+        '<div class="bad"><strong>This file would be refused.</strong><br>' +
+        "<code>" +
+        esc(result.fatal) +
+        "</code><br><span class=\"hint\">The importer checks the header and the " +
+        "field count before it touches the database, so a broken file is refused " +
+        "as a whole instead of half-loaded.</span></div>";
+      return;
+    }
+
+    var quarantined = result.rejected + result.conflict;
+    var parts = [
+      '<div class="good"><strong>' + esc(name) + "</strong> - " +
+        count(result.source_rows) + " rows read: " + count(result.accepted) +
+        " accepted, " + count(result.duplicate) + " duplicates skipped, " +
+        count(quarantined) + " quarantined.</div>",
+      '<div class="grid">',
+      metric("Accepted rows", count(result.accepted)),
+      metric("Duplicates skipped", count(result.duplicate)),
+      metric("Quarantined rows", count(quarantined)),
+      metric("Net revenue", money(result.net_revenue) + " EUR"),
+      "</div>"
+    ];
+
+    if (result.source_rows >= MAX_ROWS) {
+      parts.push(
+        '<p class="hint">Checked the first ' + count(MAX_ROWS) + " rows.</p>"
+      );
+    }
+
+    if (result.rejection_counts.length) {
+      parts.push("<h3>Why rows were quarantined</h3><div class='tablewrap'><table>");
+      parts.push(
+        '<thead><tr><th>Reason</th><th class="num">Rows</th></tr></thead><tbody>'
+      );
+      result.rejection_counts.forEach(function (row) {
+        parts.push(
+          "<tr><td><code>" + esc(row.code) + "</code></td><td class=\"num\">" +
+            count(row.occurrences) + "</td></tr>"
+        );
+      });
+      parts.push("</tbody></table></div>");
+    }
+
+    if (result.conflict) {
+      parts.push(
+        '<p class="hint">' + count(result.conflict) + " of the quarantined rows are " +
+          "conflicting duplicates: the same transaction line arriving with different " +
+          "values. DataPulse keeps the first one and never overwrites it silently.</p>"
+      );
+    }
+
+    if (result.rejections.length) {
+      parts.push("<h3>First rejected rows</h3><div class='tablewrap'><table>");
+      parts.push(
+        '<thead><tr><th class="num">Line</th><th>Reason</th><th>Field</th></tr></thead><tbody>'
+      );
+      result.rejections.slice(0, SHOW_REJECTIONS).forEach(function (row) {
+        parts.push(
+          '<tr><td class="num">' + count(row.row_number) + "</td><td><code>" +
+            esc(row.code) + "</code></td><td>" + esc(row.field || "") + "</td></tr>"
+        );
+      });
+      parts.push("</tbody></table></div>");
+      if (quarantined > result.rejections.length) {
+        parts.push(
+          '<p class="hint">' + count(quarantined - result.rejections.length) +
+            " more rows were quarantined; the CLI prints the full list.</p>"
+        );
+      }
+    }
+
+    if (result.daily.length) {
+      parts.push("<h3>Daily totals (UTC)</h3><div class='tablewrap'><table>");
+      parts.push(
+        '<thead><tr><th>Date</th><th class="num">Net revenue</th>' +
+          '<th class="num">Rows</th></tr></thead><tbody>'
+      );
+      result.daily.forEach(function (row) {
+        parts.push(
+          '<tr><td class="date">' + esc(row.sales_date) + '</td><td class="num">' +
+            money(row.net_revenue) + '</td><td class="num">' +
+            count(row.line_count) + "</td></tr>"
+        );
+      });
+      parts.push("</tbody></table></div>");
+    }
+
+    out.innerHTML = parts.join("");
+  }
+
+  function readFile(file) {
+    if (!file) {
+      return;
+    }
+    if (file.size > MAX_BYTES) {
+      fail("That file is larger than 5 MB. The CLI has no such limit.");
+      return;
+    }
+    setStatus("Reading " + file.name + " ...");
+    file
+      .text()
+      .then(function (text) {
+        check(file.name, text);
+      })
+      .catch(function (error) {
+        fail(error.message || String(error));
+      });
+  }
+
+  function wire() {
+    var drop = $("drop");
+    var input = $("file");
+
+    $("pick").addEventListener("click", function () {
+      input.click();
+    });
+    input.addEventListener("change", function () {
+      readFile(input.files[0]);
+    });
+    $("sample").addEventListener("click", function () {
+      setStatus("Loading the sample file ...");
+      fetch("demo/sample_sales.csv")
+        .then(function (response) {
+          if (!response.ok) {
+            throw new Error("Could not load the sample file.");
+          }
+          return response.text();
+        })
+        .then(function (text) {
+          check("sample_sales.csv", text);
+        })
+        .catch(function (error) {
+          fail(error.message || String(error));
+        });
+    });
+
+    ["dragenter", "dragover"].forEach(function (name) {
+      drop.addEventListener(name, function (event) {
+        event.preventDefault();
+        drop.classList.add("hot");
+      });
+    });
+    ["dragleave", "drop"].forEach(function (name) {
+      drop.addEventListener(name, function (event) {
+        event.preventDefault();
+        drop.classList.remove("hot");
+      });
+    });
+    drop.addEventListener("drop", function (event) {
+      if (event.dataTransfer && event.dataTransfer.files.length) {
+        readFile(event.dataTransfer.files[0]);
+      }
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", wire);
+  } else {
+    wire();
+  }
+})();
+
+</script>
 </body>
 </html>

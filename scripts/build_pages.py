@@ -10,6 +10,7 @@ what the pipeline produced.
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from datetime import date
 from decimal import Decimal
@@ -33,6 +34,10 @@ ACCEPTANCE = [
     ("DP-A5", "Exact decimal and UTC boundary totals; dashboard role cannot write", "pass"),
     ("DP-A6", "100k rows with recorded time, memory and exact accuracy", "pass"),
 ]
+
+SRC_DIR = Path(__file__).resolve().parents[1] / "src" / "datapulse"
+DEMO_JS_PATH = Path(__file__).resolve().with_name("demo_page.js")
+DEMO_MODULES = ("__init__.py", "validate.py", "reference.py", "preview.py")
 
 CSS = """
 :root { color-scheme: light dark; --fg:#1b1f24; --muted:#5a6572; --bg:#ffffff;
@@ -66,6 +71,25 @@ pre { padding:12px; overflow-x:auto; }
 pre code { border:0; padding:0; background:none; }
 a { color: var(--accent); }
 footer { margin-top:40px; color:var(--muted); font-size:.85rem; border-top:1px solid var(--line); padding-top:14px; }
+.try { border:1px solid var(--line); border-radius:12px; padding:18px; background:var(--card); margin:20px 0 26px; }
+.try h2 { margin:0 0 8px; font-size:1.25rem; }
+.try p { margin:0 0 12px; }
+.drop { border:2px dashed var(--line); border-radius:10px; padding:16px; text-align:center; background:var(--bg); }
+.drop.hot { border-color: var(--accent); }
+.buttons { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin:12px 0 0; }
+.btn { font:inherit; font-size:.95rem; padding:10px 18px; border-radius:8px; border:1px solid var(--accent);
+       background:var(--accent); color:#fff; cursor:pointer; }
+.btn.secondary { background:transparent; color:var(--accent); }
+.btn:disabled { opacity:.55; cursor:default; }
+.status { color:var(--muted); font-size:.9rem; margin:12px 0 0; }
+.hint { color:var(--muted); font-size:.85rem; }
+.bad { border:1px solid var(--line); border-left:3px solid #c53030; border-radius:8px;
+       padding:12px 14px; margin:14px 0 0; background:var(--bg); }
+.good { border:1px solid var(--line); border-left:3px solid #2f855a; border-radius:8px;
+        padding:12px 14px; margin:14px 0 0; background:var(--bg); }
+.tablewrap { overflow-x:auto; }
+.result h3 { font-size:1rem; margin:22px 0 6px; }
+.result td.date { white-space: nowrap; }
 """
 
 
@@ -74,6 +98,7 @@ def money(value: str) -> str:
 
 
 def build(report: dict) -> str:
+    demo_script = "<script>\n" + DEMO_JS_PATH.read_text(encoding="utf-8") + "\n</script>"
     daily = report["daily"]
     quality = report["quality"]
     products = report["top_products"]
@@ -116,13 +141,32 @@ def build(report: dict) -> str:
   SQL and a read-only dashboard. Built as a portfolio project for the German
   <em>Fachinformatiker/in</em> application (Daten- und Prozessanalyse).</p>
 
-  <p class="note"><strong>This page is a static snapshot of a real run.</strong>
-  DataPulse itself is a server application (Streamlit + PostgreSQL) and needs a
-  database, so the interactive app is not hosted here. Everything below was
-  produced by the code in the repository: the same seed, the same import, the
-  same SQL. To open the live dashboard on your own machine:
-  <code>./scripts/demo_local.sh</code> (no Docker needed) or
-  <code>docker compose up</code>.</p>
+  <section class="try" id="try">
+    <h2>Try it: check a sales CSV</h2>
+    <p>Drop a file below, or check the sample. DataPulse reads it the way the
+    importer does and tells you what it would accept, skip as a duplicate and
+    quarantine with a reason. The validator runs in your browser; your file is
+    not uploaded anywhere.</p>
+    <div class="drop" id="drop">
+      <p><strong>Drop a CSV here</strong></p>
+      <div class="buttons">
+        <button class="btn" id="pick" type="button">Choose a file</button>
+        <button class="btn secondary" id="sample" type="button">Check the sample file</button>
+      </div>
+      <p class="status" id="status">The Python runtime loads once, about 10 MB.</p>
+      <input type="file" id="file" accept=".csv,text/csv" hidden>
+    </div>
+    <div id="out" class="result" hidden></div>
+    <p class="hint">Sample: <a href="demo/sample_sales.csv" download>sample_sales.csv</a>
+    (127 rows: 120 valid, 3 duplicates, 4 broken on purpose). This is the same
+    code as <code>datapulse check FILE</code> in the repository.</p>
+  </section>
+
+  <p class="note"><strong>Below is a snapshot of a real run.</strong> The
+  pipeline and its dashboard need PostgreSQL, so the full application runs
+  locally (<code>./scripts/demo_local.sh</code>, no Docker needed, or
+  <code>docker compose up</code>). Every number below was produced by the code
+  in the repository: the same seed, the same import, the same SQL.</p>
 
   <div class="grid">
     <div class="metric"><div class="k">Net revenue</div><div class="v">{revenue:,.2f} EUR</div></div>
@@ -179,8 +223,8 @@ def build(report: dict) -> str:
 {acceptance_rows}
     </tbody>
   </table>
-  <p class="lead">61 automated tests pass on PostgreSQL 16 with Python 3.12
-  (25.6 s). Full report: <code>docs/test-report.md</code> in the repository.</p>
+  <p class="lead">71 automated tests pass on PostgreSQL 16 with Python 3.12
+  (44.8 s). Full report: <code>docs/test-report.md</code> in the repository.</p>
 
   <h2>Measured performance</h2>
   <table>
@@ -215,9 +259,23 @@ pip install -r requirements-dev.txt &amp;&amp; pip install --no-deps -e .
     Generated {date.today().isoformat()} from a real report export.
   </footer>
 </main>
+{demo_script}
 </body>
 </html>
 """
+
+
+def copy_demo_assets(target: Path) -> None:
+    """Ship the modules the browser demo imports next to the generated page.
+
+    The demo runs the repository's own code, so these copies are taken from
+    ``src/datapulse`` on every build rather than maintained by hand.
+    """
+    demo_dir = target.parent / "demo" / "datapulse"
+    demo_dir.mkdir(parents=True, exist_ok=True)
+    for name in DEMO_MODULES:
+        shutil.copyfile(SRC_DIR / name, demo_dir / name)
+    print(f"copied {len(DEMO_MODULES)} modules to {demo_dir}")
 
 
 def main(argv: list[str]) -> int:
@@ -229,6 +287,7 @@ def main(argv: list[str]) -> int:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(build(report), encoding="utf-8")
     print(f"wrote {target}")
+    copy_demo_assets(target)
     return 0
 
 
