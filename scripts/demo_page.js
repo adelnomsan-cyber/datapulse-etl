@@ -8,7 +8,7 @@
   "use strict";
 
   var PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/";
-  var MODULES = ["__init__.py", "validate.py", "reference.py", "preview.py"];
+  var MODULES = ["validate.py", "reference.py", "preview.py"];
   var MAX_ROWS = 20000;
   var MAX_BYTES = 5 * 1024 * 1024;
   var SHOW_REJECTIONS = 8;
@@ -76,6 +76,9 @@
       })
       .then(function (py) {
         py.FS.mkdirTree("/demo/datapulse");
+        // Written here rather than fetched: GitHub Pages skips files whose name
+        // starts with an underscore.
+        py.FS.writeFile("/demo/datapulse/__init__.py", "");
         return MODULES.reduce(function (chain, name) {
           return chain.then(function () {
             return fetch("demo/datapulse/" + name).then(function (response) {

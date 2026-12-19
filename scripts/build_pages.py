@@ -37,7 +37,7 @@ ACCEPTANCE = [
 
 SRC_DIR = Path(__file__).resolve().parents[1] / "src" / "datapulse"
 DEMO_JS_PATH = Path(__file__).resolve().with_name("demo_page.js")
-DEMO_MODULES = ("__init__.py", "validate.py", "reference.py", "preview.py")
+DEMO_MODULES = ("validate.py", "reference.py", "preview.py")
 
 CSS = """
 :root { color-scheme: light dark; --fg:#1b1f24; --muted:#5a6572; --bg:#ffffff;
@@ -287,6 +287,9 @@ def main(argv: list[str]) -> int:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(build(report), encoding="utf-8")
     print(f"wrote {target}")
+    # Serve the files as they are: GitHub Pages otherwise skips underscore
+    # names and runs Jekyll over the tree.
+    (target.parent / ".nojekyll").write_text("", encoding="utf-8")
     copy_demo_assets(target)
     return 0
 
